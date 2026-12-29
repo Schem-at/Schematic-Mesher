@@ -169,6 +169,8 @@ impl TintProvider {
         match self.categorize_block(block_id) {
             TintCategory::Grass => self.colors.grass,
             TintCategory::Foliage => self.colors.foliage,
+            TintCategory::Birch => [128.0 / 255.0, 167.0 / 255.0, 85.0 / 255.0, 1.0],
+            TintCategory::Spruce => [97.0 / 255.0, 153.0 / 255.0, 97.0 / 255.0, 1.0],
             TintCategory::Water => self.colors.water,
             TintCategory::Redstone => self.get_redstone_tint(block),
             TintCategory::Stem => self.get_stem_tint(block),
@@ -192,13 +194,12 @@ impl TintProvider {
             return TintCategory::Grass;
         }
 
-        // Foliage-colored blocks (leaves, vines)
-        if block_id.ends_with("_leaves") && !block_id.starts_with("azalea") {
-            return TintCategory::Foliage;
-        }
-        if matches!(block_id, "vine" | "oak_leaves" | "jungle_leaves" | "acacia_leaves" |
-                    "dark_oak_leaves" | "mangrove_leaves") {
-            return TintCategory::Foliage;
+        match block_id {
+            "vine" | "oak_leaves" | "jungle_leaves" | "acacia_leaves" | "dark_oak_leaves"
+            | "mangrove_leaves" => return TintCategory::Foliage,
+            "birch_leaves" => return TintCategory::Birch,
+            "spruce_leaves" => return TintCategory::Spruce,
+            _ => {}
         }
 
         // Water-colored blocks
@@ -275,6 +276,8 @@ enum TintCategory {
     Grass,
     /// Foliage tinting for leaves (biome-dependent)
     Foliage,
+    Birch,
+    Spruce,
     /// Water tinting (biome-dependent)
     Water,
     /// Redstone dust tinting (power-level dependent)
@@ -304,6 +307,33 @@ mod tests {
         let tint = provider.get_tint(&grass, 0);
         assert!(tint[0] < 1.0); // Should be greenish, not white
         assert!(tint[1] > tint[0]); // Green > Red
+    }
+
+    #[test]
+    fn leaf_tints_respect_species_and_model_tint_index() {
+        let plains = TintProvider::new();
+        let swamp = TintProvider::for_biome("swamp");
+        for name in [
+            "minecraft:pale_oak_leaves",
+            "minecraft:cherry_leaves",
+            "minecraft:azalea_leaves",
+            "minecraft:flowering_azalea_leaves",
+        ] {
+            let block = InputBlock::new(name);
+            assert_eq!(swamp.get_tint(&block, 0), [1.0; 4], "{name}");
+        }
+        let oak = InputBlock::new("minecraft:oak_leaves");
+        assert_ne!(plains.get_tint(&oak, 0), swamp.get_tint(&oak, 0));
+        for (name, rgb) in [
+            ("minecraft:birch_leaves", [128, 167, 85]),
+            ("minecraft:spruce_leaves", [97, 153, 97]),
+        ] {
+            let block = InputBlock::new(name);
+            let tint = plains.get_tint(&block, 0);
+            assert_eq!(tint, swamp.get_tint(&block, 0));
+            assert_eq!(tint.map(|v| (v * 255.0).round() as u8)[..3], rgb);
+            assert_eq!(plains.get_tint(&block, -1), [1.0; 4]);
+        }
     }
 
     #[test]
